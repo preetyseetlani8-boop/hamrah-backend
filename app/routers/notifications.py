@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import DeviceToken
+from app.models import DeviceToken, Notification
 from app.schemas import TokenRequest
 from app.services.fcm_service import send_notification
 from app import oauth2
@@ -41,6 +41,48 @@ def save_token(
     db.commit()
     return {"message": "Token saved successfully"}
 
+#returns user notification history
+@router.get("/notifications")
+def get_my_notifications(
+    db: Session = Depends(get_db),
+    current_user=Depends(oauth2.get_current_user)
+):
+    """Notification history for the logged-in user (newest first)."""
+    notifs = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user.id)
+        .order_by(Notification.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": n.id,
+            "type": n.type,
+            "title": n.title,
+            "body": n.body,
+            "data": n.data,
+            "is_read": n.is_read,
+            "created_at": n.created_at.isoformat() if n.created_at else None,
+        }
+        for n in notifs
+    ]
+
+#to mark as read
+@router.patch("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(oauth2.get_current_user)
+):
+    n = db.query(Notification).filter(
+        Notification.id == notification_id,
+        Notification.user_id == current_user.id,
+    ).first()
+    if not n:
+        return {"message": "Notification not found"}
+    n.is_read = True
+    db.commit()
+    return {"message": "Marked as read"}
 
 # Test notification
 @router.post("/test-notify")
@@ -59,6 +101,7 @@ def test_notify(
         return {"message": "Notification sent"}
     except Exception as e:
         return {"message": f"Notification skipped: {e}"}
+    
 @router.delete("/clear-tokens")
 def clear_tokens(db: Session = Depends(get_db)):
     db.query(DeviceToken).delete()

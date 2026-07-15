@@ -7,7 +7,7 @@ import logging
 import math
 import re
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 from typing import Any
 
@@ -25,10 +25,10 @@ WEEKDAY_NAMES = [
     "Thursday", "Friday", "Saturday", "Sunday",
 ]
 
+MIN_RIDES_FOR_PATTERN = 2
+COMPLETED_REQUEST_STATUSES = ["dropped", "rated"]
 
-# ──────────────────────────────────────────────────────────────────
-# Utility — Haversine distance (km)
-# ──────────────────────────────────────────────────────────────────
+
 def haversine(lat1, lng1, lat2, lng2) -> float:
     R = 6371
     d_lat = math.radians(lat2 - lat1)
@@ -40,18 +40,14 @@ def haversine(lat1, lng1, lat2, lng2) -> float:
     return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-# ──────────────────────────────────────────────────────────────────
-# Step 1: collect raw ride history for a passenger
-# ──────────────────────────────────────────────────────────────────
-def get_ride_history_summary(db: Session, passenger_id: int, days: int = 60) -> list[dict]:
-    """Return a list of dicts summarising the passenger's recent rides."""
+def get_ride_history_summary(db: Session, passenger_id: int, days: int = 7) -> list[dict]:
     since = (datetime.now(timezone.utc) - timedelta(days=days)).replace(tzinfo=None)
     requests = (
         db.query(RideRequest)
         .join(Ride, Ride.id == RideRequest.ride_id)
         .filter(
             RideRequest.passenger_id == passenger_id,
-            RideRequest.status == "completed",
+            RideRequest.status.in_(COMPLETED_REQUEST_STATUSES),
             Ride.departure_time >= since,
         )
         .all()
@@ -77,31 +73,10 @@ def get_ride_history_summary(db: Session, passenger_id: int, days: int = 60) -> 
     return summary
 
 
-# ──────────────────────────────────────────────────────────────────
-# Step 2: call an LLM to extract the most likely upcoming pattern
-# ──────────────────────────────────────────────────────────────────
 def call_llm(history: list[dict]) -> dict | None:
-    """
-    Call the configured LLM and ask it to predict the next ride the
-    passenger is most likely to want.  Returns a dict like:
-        {
-            "weekday": 0..6,
-            "hour":    0..23,
-            "minute":  0..59,
-            "from_address": "...",
-            "to_address":   "...",
-            "from_lat": float,
-            "from_lng": float,
-            "to_lat":   float,
-            "to_lng":   float,
-            "reason":   "..."
-        }
-    or None if the call fails / no key is set.
-    """
     if not settings.ai_api_key or not settings.ai_enabled:
         return None
-    # Only use AI if we have at least 3 rides to analyze (to minimize API calls)
-    if len(history) < 3:
+    if len(history) < MIN_RIDES_FOR_PATTERN:
         logger.info(f"[AI] Only {len(history)} ride(s) in history, skipping AI and using rule-based fallback")
         return None
 
@@ -145,7 +120,7 @@ If the history is empty or too sparse, return JSON: {{"weekday": null}}."""
                 r = httpx.post(url, json=payload, timeout=30.0)
                 r.raise_for_status()
                 text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-            else:  # openai / groq (OpenAI-compatible)
+            else:
                 base = "https://api.openai.com/v1/chat/completions"
                 if settings.ai_provider == "groq":
                     base = "https://api.groq.com/openai/v1/chat/completions"
@@ -166,7 +141,6 @@ If the history is empty or too sparse, return JSON: {{"weekday": null}}."""
                 r.raise_for_status()
                 text = r.json()["choices"][0]["message"]["content"]
 
-            # More robust JSON extraction: handles code fences and extra text
             match = re.search(r"```json\s*(\{.*?\})\s*```|\{.*?\}", text, re.DOTALL)
             if match:
                 json_str = match.group(1) if match.group(1) else match.group(0)
@@ -180,9 +154,9 @@ If the history is empty or too sparse, return JSON: {{"weekday": null}}."""
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 429:
-                wait_time = (2 ** attempt) + 1  # Exponential backoff: 2, 3, 5 seconds
+                wait_time = (2 ** attempt) + 1
                 if attempt < max_retries - 1:
-                    logger.warning(f"[AI] Rate limited (429 Too Many Requests), retrying in {wait_time}s (attempt {attempt+1}/{max_retries})")
+                    logger.warning(f"[AI] Rate limited, retrying in {wait_time}s (attempt {attempt+1}/{max_retries})")
                     time.sleep(wait_time)
                     continue
                 else:
@@ -197,14 +171,10 @@ If the history is empty or too sparse, return JSON: {{"weekday": null}}."""
     return None
 
 
-# ──────────────────────────────────────────────────────────────────
-# Step 3: rule-based fallback
-# ──────────────────────────────────────────────────────────────────
-def get_passenger_pattern(db: Session, passenger_id: int) -> dict | None:
-    """
-    Rule-based fallback: counts weekday/hour from last 30 days of
-    completed rides and returns the most common pattern.
-    """
+def get_passenger_patterns(db: Session, passenger_id: int) -> list[dict]:
+    """Rule-based fallback: groups rides by weekday. Any weekday with
+    >= MIN_RIDES_FOR_PATTERN rides becomes its own pattern entry —
+    a passenger can have multiple recurring weekdays (e.g. Mon + Wed)."""
     since = (datetime.now(timezone.utc) - timedelta(days=30)).replace(tzinfo=None)
 
     requests = (
@@ -212,14 +182,14 @@ def get_passenger_pattern(db: Session, passenger_id: int) -> dict | None:
         .join(Ride, Ride.id == RideRequest.ride_id)
         .filter(
             RideRequest.passenger_id == passenger_id,
-            RideRequest.status == "completed",
+            RideRequest.status.in_(COMPLETED_REQUEST_STATUSES),
             Ride.departure_time >= since,
         )
         .all()
     )
 
     if not requests:
-        return None
+        return []
 
     entries = []
     for req in requests:
@@ -239,51 +209,58 @@ def get_passenger_pattern(db: Session, passenger_id: int) -> dict | None:
         })
 
     if not entries:
-        return None
+        return []
 
-    weekday = Counter(e["weekday"] for e in entries).most_common(1)[0][0]
-    day_entries = [e for e in entries if e["weekday"] == weekday]
-    hour = Counter(e["hour"] for e in day_entries).most_common(1)[0][0]
-
-    avg_pickup_lat = sum(e["from_lat"] for e in day_entries) / len(day_entries)
-    avg_pickup_lng = sum(e["from_lng"] for e in day_entries) / len(day_entries)
-    avg_to_lat = sum(e["to_lat"] for e in day_entries) / len(day_entries)
-    avg_to_lng = sum(e["to_lng"] for e in day_entries) / len(day_entries)
+    by_weekday: dict[int, list[dict]] = defaultdict(list)
+    for e in entries:
+        by_weekday[e["weekday"]].append(e)
 
     passenger = db.query(User).filter(User.id == passenger_id).first()
     gender = passenger.gender if passenger else "any"
 
-    return {
-        "passenger_id":   passenger_id,
-        "weekday":        weekday,
-        "hour":           hour,
-        "minute":         0,
-        "from_lat":       avg_pickup_lat,
-        "from_lng":       avg_pickup_lng,
-        "to_lat":         avg_to_lat,
-        "to_lng":         avg_to_lng,
-        "from_address":   "",
-        "to_address":     "",
-        "gender":         gender,
-        "ride_count":     len(day_entries),
-        "reason":         "Based on your most common weekday & hour",
-    }
+    patterns = []
+    for weekday, day_entries in by_weekday.items():
+        if len(day_entries) < MIN_RIDES_FOR_PATTERN:
+            logger.info(
+                f"[Recommendations] passenger {passenger_id} has only "
+                f"{len(day_entries)} ride(s) on {WEEKDAY_NAMES[weekday]} "
+                f"(needs {MIN_RIDES_FOR_PATTERN}) — skipping this weekday"
+            )
+            continue
 
+        hour = Counter(e["hour"] for e in day_entries).most_common(1)[0][0]
+        avg_pickup_lat = sum(e["from_lat"] for e in day_entries) / len(day_entries)
+        avg_pickup_lng = sum(e["from_lng"] for e in day_entries) / len(day_entries)
+        avg_to_lat = sum(e["to_lat"] for e in day_entries) / len(day_entries)
+        avg_to_lng = sum(e["to_lng"] for e in day_entries) / len(day_entries)
 
-# ──────────────────────────────────────────────────────────────────
-# Step 4: enrich a pattern with readable address strings
-# ──────────────────────────────────────────────────────────────────
+        patterns.append({
+            "passenger_id":   passenger_id,
+            "weekday":        weekday,
+            "hour":           hour,
+            "minute":         0,
+            "from_lat":       avg_pickup_lat,
+            "from_lng":       avg_pickup_lng,
+            "to_lat":         avg_to_lat,
+            "to_lng":         avg_to_lng,
+            "from_address":   "",
+            "to_address":     "",
+            "gender":         gender,
+            "ride_count":     len(day_entries),
+            "reason":         f"You usually ride on {WEEKDAY_NAMES[weekday]}s around this time",
+        })
+
+    logger.info(
+        f"[Recommendations] passenger {passenger_id} has {len(patterns)} "
+        f"recurring weekday pattern(s): {[WEEKDAY_NAMES[p['weekday']] for p in patterns]}"
+    )
+    return patterns
+
+#conver lon and lat in readable address
 def _resolve_address(db: Session, lat: float, lng: float) -> str:
-    """Return a short address string for (lat, lng) using Nominatim."""
     try:
         url = "https://nominatim.openstreetmap.org/reverse"
-        params = {
-            "format": "json",
-            "lat":    lat,
-            "lon":    lng,
-            "zoom":   16,
-            "addressdetails": 0,
-        }
+        params = {"format": "json", "lat": lat, "lon": lng, "zoom": 16, "addressdetails": 0}
         headers = {"User-Agent": "HamrahCarpoolApp/1.0"}
         r = httpx.get(url, params=params, headers=headers, timeout=8.0)
         if r.status_code == 200:
@@ -293,11 +270,8 @@ def _resolve_address(db: Session, lat: float, lng: float) -> str:
     return f"{lat:.4f}, {lng:.4f}"
 
 
-# ──────────────────────────────────────────────────────────────────
-# Step 5: find matching future rides for the pattern
-# ──────────────────────────────────────────────────────────────────
+#compare active rides with passenger's history
 def find_matching_rides(db: Session, pattern: dict, passenger_id: int) -> list:
-    """Look for rides posted by drivers that match the predicted pattern."""
     target_weekday = pattern.get("weekday")
     target_hour    = pattern.get("hour", 0)
     target_minute  = pattern.get("minute", 0)
@@ -310,13 +284,12 @@ def find_matching_rides(db: Session, pattern: dict, passenger_id: int) -> list:
 
     logger.info(
         f"[Recommendations] looking for rides for pattern: "
-        f"weekday={WEEKDAY_NAMES[target_weekday] if target_weekday else 'any'}, "
+        f"weekday={WEEKDAY_NAMES[target_weekday]}, "
         f"time={target_hour:02d}:{target_minute:02d}, "
         f"from lat/lng={pattern.get('from_lat'):.4f}/{pattern.get('from_lng'):.4f}, "
         f"to lat/lng={pattern.get('to_lat'):.4f}/{pattern.get('to_lng'):.4f}"
     )
 
-    # First, get ALL active future rides (not just specific weekday)
     all_active_rides = (
         db.query(Ride)
         .filter(
@@ -332,58 +305,66 @@ def find_matching_rides(db: Session, pattern: dict, passenger_id: int) -> list:
         rr.ride_id
         for rr in db.query(RideRequest).filter(
             RideRequest.passenger_id == passenger_id,
-            RideRequest.status.in_(["pending", "accepted", "completed"]),
+            RideRequest.status.in_(["pending", "accepted"] + COMPLETED_REQUEST_STATUSES),
         ).all()
     }
 
     for ride in all_active_rides:
         if ride.id in already_requested:
             continue
-        
-        # Check pickup distance (from passenger's usual pickup to ride's pickup)
+        ride_dep = ride.departure_time
+
+        if ride_dep.tzinfo is None:
+            ride_dep = ride_dep.replace(tzinfo=timezone.utc)
+
+        ride_weekday = ride_dep.weekday()
+        ride_hour = ride_dep.hour
+        ride_minute = ride_dep.minute
+
+        if ride_weekday != target_weekday:
+            continue
+
+        predicted_minutes = target_hour * 60 + target_minute
+        ride_minutes = ride_hour * 60 + ride_minute
+        time_difference = abs(predicted_minutes - ride_minutes)
+
+        if time_difference > 30:
+            continue
+
         pickup_dist = haversine(
             pattern.get("from_lat") or ride.from_lat,
             pattern.get("from_lng") or ride.from_lng,
             ride.from_lat, ride.from_lng,
         )
-        
-        # Check dropoff distance (from passenger's usual dropoff to ride's dropoff)
         dropoff_dist = haversine(
             pattern.get("to_lat") or ride.to_lat,
             pattern.get("to_lng") or ride.to_lng,
             ride.to_lat, ride.to_lng,
         )
-        
+
         logger.info(
             f"[Recommendations] checking ride {ride.id}: "
             f"pickup_dist={pickup_dist:.1f}km, dropoff_dist={dropoff_dist:.1f}km"
         )
-        
-        # More flexible matching: either pickup OR dropoff is close
-        if pickup_dist <= 15 or dropoff_dist <= 15:
+
+        if pickup_dist <= 15 and dropoff_dist <= 15:
             matched.append(ride)
 
     logger.info(f"[Recommendations] found {len(matched)} matching rides")
     return matched
 
-
-# ──────────────────────────────────────────────────────────────────
-# Step 6: send a tappable notification
-# ──────────────────────────────────────────────────────────────────
+#sends recommendation notification to passenger
 def send_recommendation_notification(
-    db: Session, passenger_id: int, rides: list, pattern: dict
+    db: Session, passenger_id: int, rides: list, reason: str
 ):
     tokens = [
         t.token for t in
         db.query(DeviceToken).filter(DeviceToken.user_id == passenger_id).all()
     ]
-    if not tokens or not rides:
+    if not rides:
         return
 
-    best = sorted(
-        rides,
-        key=lambda r: (r.departure_time, -r.seats_available),
-    )[0]
+    best = sorted(rides, key=lambda r: (r.departure_time, -r.seats_available))[0]
 
     driver = db.query(User).filter(User.id == best.driver_id).first()
     driver_name = f"{driver.first_name} {driver.last_name}" if driver else "A driver"
@@ -392,7 +373,6 @@ def send_recommendation_notification(
         dep = dep.replace(tzinfo=timezone.utc)
     time_str = dep.strftime("%I:%M %p")
 
-    # Get vehicle info from vehicle_id
     vehicle_number = ""
     if best.vehicle_id:
         from app.models import Vehicle
@@ -406,7 +386,6 @@ def send_recommendation_notification(
         f"{WEEKDAY_NAMES[dep.weekday()]}. Tap to book!"
     )
 
-    # FCM data values must be strings (important)
     payload = {
         "type":            "ride_recommendation",
         "ride_id":         str(best.id) if best.id else "",
@@ -422,18 +401,25 @@ def send_recommendation_notification(
         "fare":            str(best.fare_per_seat or 0),
         "seats_available": str(best.seats_available or 0),
         "vehicle_number":  vehicle_number,
-        "reason":          pattern.get("reason", "Based on your ride history"),
+        "reason":          reason,
     }
 
-    send_notification(tokens, title=title, body=body, data=payload)
+    # Push notification (best-effort — fcm_service already catches/logs its own errors)
+    if tokens:
+        send_notification(tokens, title=title, body=body, data=payload)
+
+    # ALWAYS persist to notification history, regardless of whether push succeeded,
+    # so the frontend can show it as an AI-generated recommendation.
+    from app.services.notification_logic import save_notification
+    save_notification(
+        db, passenger_id, title, body,
+        notif_type="ride_recommendation",
+        data=payload,
+    )
 
 
-# ──────────────────────────────────────────────────────────────────
-# Step 7: main entry point
-# ──────────────────────────────────────────────────────────────────
+#main fn: Identify passengers with notification token and ride histor, collect history, match pattern and send recommendation
 def run_recommendations(db: Session) -> list:
-    """Run AI-based (or rule-based) recommendations for passengers with active FCM tokens."""
-    # Only get passengers who have device tokens
     passengers_with_tokens = (
         db.query(User)
         .join(DeviceToken, User.id == DeviceToken.user_id)
@@ -456,53 +442,59 @@ def run_recommendations(db: Session) -> list:
                 logger.info(f"[Recommendations] skipping passenger {passenger.id} — no ride history")
                 continue
 
-            pattern = None
             used_ai = False
+            patterns = get_passenger_patterns(db, passenger.id)
 
-            # Rule-based first by default (faster, no rate limits)
-            pattern = get_passenger_pattern(db, passenger.id)
-            
-            # Optional AI enhancement if enabled
             if ai_used:
                 ai_pattern = call_llm(history)
                 if ai_pattern and ai_pattern.get("weekday") is not None:
-                    pattern = ai_pattern
+                    patterns = [ai_pattern]
                     used_ai = True
-                # Add small delay between API calls to avoid rate limits
                 time.sleep(1.0)
 
-            if not pattern:
+            if not patterns:
+                logger.info(f"[Recommendations] skipping passenger {passenger.id} — no established pattern")
                 continue
 
-            # resolve readable addresses if LLM only gave lat/lng
-            if pattern.get("from_lat") and not pattern.get("from_address"):
-                pattern["from_address"] = _resolve_address(
-                    db, pattern["from_lat"], pattern["from_lng"]
-                )
-            if pattern.get("to_lat") and not pattern.get("to_address"):
-                pattern["to_address"] = _resolve_address(
-                    db, pattern["to_lat"], pattern["to_lng"]
-                )
+            all_matched = {}
+            matched_pattern_summaries = []
 
-            matched = find_matching_rides(db, pattern, passenger.id)
-            if not matched:
-                logger.info(f"[Recommendations] skipping passenger {passenger.id} — no matching rides")
-                continue
+            for pattern in patterns:
+                if pattern.get("from_lat") and not pattern.get("from_address"):
+                    pattern["from_address"] = _resolve_address(db, pattern["from_lat"], pattern["from_lng"])
+                if pattern.get("to_lat") and not pattern.get("to_address"):
+                    pattern["to_address"] = _resolve_address(db, pattern["to_lat"], pattern["to_lng"])
 
-            send_recommendation_notification(db, passenger.id, matched, pattern)
+                matched = find_matching_rides(db, pattern, passenger.id)
+                if not matched:
+                    continue
 
-            results.append({
-                "passenger_id":   passenger.id,
-                "passenger_name": f"{passenger.first_name} {passenger.last_name}",
-                "used_ai":        used_ai,
-                "pattern": {
+                for r in matched:
+                    all_matched[r.id] = r
+
+                matched_pattern_summaries.append({
                     "weekday":  WEEKDAY_NAMES[pattern["weekday"]],
                     "hour":     pattern["hour"],
                     "minute":   pattern.get("minute", 0),
                     "from":     pattern.get("from_address", ""),
                     "to":       pattern.get("to_address", ""),
                     "reason":   pattern.get("reason", ""),
-                },
+                })
+
+            if not all_matched:
+                logger.info(f"[Recommendations] skipping passenger {passenger.id} — no matching rides for any pattern")
+                continue
+
+            matched_rides = list(all_matched.values())
+            top_reason = matched_pattern_summaries[0]["reason"] if matched_pattern_summaries else "Based on your ride history"
+
+            send_recommendation_notification(db, passenger.id, matched_rides, top_reason)
+
+            results.append({
+                "passenger_id":   passenger.id,
+                "passenger_name": f"{passenger.first_name} {passenger.last_name}",
+                "used_ai":        used_ai,
+                "patterns":       matched_pattern_summaries,
                 "recommended_rides": [
                     {
                         "ride_id":    r.id,
@@ -513,7 +505,7 @@ def run_recommendations(db: Session) -> list:
                         "fare":       r.fare_per_seat,
                         "seats_left": r.seats_available,
                     }
-                    for r in matched
+                    for r in matched_rides
                 ],
             })
         except Exception as e:

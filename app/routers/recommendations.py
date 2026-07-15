@@ -8,6 +8,7 @@ from app import oauth2
 router = APIRouter(prefix="/recommendations", tags=["Recommendations"])
 
 
+#executes AI recommendation sytstem
 @router.post("/run")
 def trigger_recommendations(
     db: Session = Depends(get_db),
@@ -28,7 +29,7 @@ def trigger_recommendations(
     }
 
 
-# Test endpoint without authentication for easy testing!
+# Test endpoint without authentication for testing
 @router.post("/test-run")
 def test_recommendations(db: Session = Depends(get_db)):
     results = run_recommendations(db)
@@ -62,7 +63,7 @@ def debug_tokens(db: Session = Depends(get_db)):
     }
 
 
-# Delete a token (useful for cleanup)
+# Delete a token 
 @router.delete("/debug/tokens/{user_id}")
 def delete_user_tokens(user_id: int, db: Session = Depends(get_db)):
     """Delete all FCM tokens for a user (useful for testing)."""

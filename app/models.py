@@ -188,11 +188,11 @@ class PassengerRating(Base):
 class RidePickupPoint(Base):
     __tablename__ = "ride_pickup_points"
 
-    id          = Column(Integer, primary_key=True, index=True)
-    ride_id     = Column(Integer, ForeignKey("rides.id"), nullable=False)
-    address     = Column(Text, nullable=False)
-    lat         = Column(Float, nullable=False)
-    lng         = Column(Float, nullable=False)
+    id = Column(Integer, primary_key=True, index=True)
+    ride_id = Column(Integer, ForeignKey("rides.id"), nullable=False)
+    address = Column(Text, nullable=False)
+    lat = Column(Float, nullable=False)
+    lng = Column(Float, nullable=False)
     order_index = Column(Integer, default=0)
 
     ride = relationship("Ride")
@@ -201,11 +201,28 @@ class RidePickupPoint(Base):
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
 
-    id         = Column(Integer, primary_key=True, index=True)
-    ride_id    = Column(Integer, ForeignKey("rides.id"), nullable=False)
-    sender_id  = Column(Integer, ForeignKey("users.id"), nullable=False)
-    message    = Column(Text, nullable=False)
+    id = Column(Integer, primary_key=True, index=True)
+    ride_id = Column(Integer, ForeignKey("rides.id"), nullable=False)
+    sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    message = Column(Text, nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
 
-    ride   = relationship("Ride")
+    ride = relationship("Ride")
     sender = relationship("User")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+
+    type = Column(String(50), nullable=False)   # e.g. "ride_recommendation", "new_ride_request"
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    data = Column(JSON, nullable=True)           # ride_id, driver_id, etc. — same info FCM payload has
+
+    is_read = Column(Boolean, default=False)
+    created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+
+    user = relationship("User")

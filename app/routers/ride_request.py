@@ -2,11 +2,14 @@
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from datetime import datetime, timedelta, timezone
 from .. import models, schemas, database, oauth2
 from ..utils import haversine, within_time_window, is_along_the_way
 from typing import Optional
 from ..dependencies import require_driver, require_passenger
+from ..services.location_service import location_manager
+import asyncio
 from ..services.notification_logic import (
     notify_driver_new_request,
     notify_passenger_request_accepted,
@@ -21,12 +24,12 @@ PKT = timezone(timedelta(hours=5))
 
 
 def normalize_departure_time(value: datetime) -> datetime:
-    """Treat naive values as PKT and convert aware values to PKT wall time."""
     if value.tzinfo is None:
         return value
     return value.astimezone(PKT).replace(tzinfo=None)
 
 
+#request a ride
 @router.post("/", response_model=schemas.RideRequestOut, status_code=status.HTTP_201_CREATED)
 async def request_ride(
     data: schemas.RideRequestCreate,
@@ -103,6 +106,7 @@ async def request_ride(
     return ride_request
 
 
+#for real time ride request
 @router.websocket("/ws/driver")
 async def driver_ride_requests_ws(websocket: WebSocket):
     token = websocket.query_params.get("token")
@@ -137,7 +141,7 @@ async def driver_ride_requests_ws(websocket: WebSocket):
     finally:
         driver_feed_manager.disconnect(token_data.id, websocket)
 
-
+#driver accepts request
 @router.post("/{request_id}/accept", response_model=schemas.RideRequestOut)
 def accept_request(
     request_id: int,
@@ -181,8 +185,6 @@ def accept_request(
         print(f"Notification failed: {e}")
 
     # Broadcast to passenger WS that their request was accepted
-    from ..services.location_service import location_manager
-    import asyncio
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(req.ride_id, {
@@ -261,8 +263,6 @@ def cancel_request(
     db.commit()
     db.refresh(req)
 
-    from ..services.location_service import location_manager
-    import asyncio
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(ride.id, {
@@ -293,7 +293,6 @@ def get_active_ride(
     db: Session = Depends(database.get_db),
     current_user=Depends(oauth2.get_current_user)
 ):
-    """Get passenger's current active/accepted ride request."""
     print(f"[DEBUG /active] current_user.id={current_user.id}, dsu_reg_id={current_user.dsu_reg_id}")
     req = db.query(models.RideRequest).filter(
         models.RideRequest.passenger_id == current_user.id,
@@ -361,7 +360,6 @@ def passenger_ride_history(
     db: Session = Depends(database.get_db),
     current_user=Depends(oauth2.get_current_user)
 ):
-    """Get passenger's ride request history."""
     requests = db.query(models.RideRequest).filter(
         models.RideRequest.passenger_id == current_user.id
     ).order_by(models.RideRequest.id.desc()).all()
@@ -401,7 +399,7 @@ def passenger_ride_history(
         })
     return result
 
-
+#for ride search
 @router.get("/search", response_model=list[schemas.RideOut])
 def search_rides(
     from_lat: float,
@@ -436,14 +434,14 @@ def search_rides(
         route_points.append((ride.to_lat, ride.to_lng))
 
         # Check if the passenger's pickup and dropoff are along the driver's path (within 5.0 km threshold)
-        along_way = is_along_the_way(from_lat, from_lng, to_lat, to_lng, route_points, threshold_km=5.0)
+        along_way = is_along_the_way(from_lat, from_lng, to_lat, to_lng, route_points, threshold_km=7.0)
         print(f"  Ride {ride.id}: along_way={along_way}, dep={ride.departure_time}, gender={ride.gender_filter}")
 
         if not along_way:
             print(f"  -> SKIP: not along the driver's path")
             continue
 
-        if not within_time_window(ride.departure_time, target_time, margin_minutes=1440):
+        if not within_time_window(ride.departure_time, target_time, margin_minutes=20):
             print(f"  -> SKIP: time window mismatch")
             continue
 
@@ -470,7 +468,6 @@ def search_rides(
         driver = db.query(models.User).filter(models.User.id == ride.driver_id).first()
         vehicle = db.query(models.Vehicle).filter(models.Vehicle.user_id == ride.driver_id).first()
         # Get driver rating
-        from sqlalchemy import func
         avg_rating = db.query(func.avg(models.Rating.stars)).filter(
             models.Rating.driver_id == ride.driver_id).scalar() or 0.0
 

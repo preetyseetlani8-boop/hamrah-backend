@@ -5,6 +5,8 @@ from ..models import RideLocation, Ride, RideRequest
 from ..dependencies import require_driver
 from ..utils import haversine
 from ..services.location_service import location_manager, get_eta
+from ..services.location_service import location_manager
+import asyncio
 from ..services.notification_logic import (
     notify_passengers_ride_started,
     notify_passenger_picked_up,
@@ -25,8 +27,9 @@ def arrive_at_pickup(ride_id: int, db=Depends(get_db), current_user=Depends(requ
         raise HTTPException(403, "Not your ride")
     ride.status = "arrived"
     db.commit()
-    from ..services.location_service import location_manager
-    import asyncio
+
+
+#broad location to all passengers
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(ride_id, {
@@ -37,7 +40,7 @@ def arrive_at_pickup(ride_id: int, db=Depends(get_db), current_user=Depends(requ
     return {"message": "Driver arrived at pickup"}
 
 
-# START RIDE
+# Start ride when driver press start bitton
 @router.post("/{ride_id}/start")
 def start_ride(ride_id: int, db=Depends(get_db), current_user=Depends(require_driver)):
 
@@ -50,9 +53,7 @@ def start_ride(ride_id: int, db=Depends(get_db), current_user=Depends(require_dr
 
     ride.status = "ongoing"
     db.commit()
-
-    from ..services.location_service import location_manager
-    import asyncio
+        #ride start live staatus through websocket
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(ride_id, {
@@ -169,7 +170,7 @@ async def location_websocket(websocket: WebSocket, ride_id: int):
         db.close()
 
 
-#next pickup
+#next pickup helper function
 def get_next_pickup(ride_id: int, db: Session, driver_lat: float, driver_lng: float):
 
     passengers = db.query(RideRequest).filter(

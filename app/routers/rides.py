@@ -1,11 +1,13 @@
 #Driver ride offer, driver can view all his rides, driver complete ride and driver can cancel ride
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from ..database import get_db
-from ..models import Ride, User, Vehicle, RideRequest
+from ..models import Ride, User, Vehicle, RideRequest, RidePickupPoint
 from ..schemas import RideOut, RideCreate
 from ..dependencies import require_driver
+import asyncio
+from ..services.location_service import location_manager
 from ..services.notification_logic import (
     notify_passengers_ride_completed,
     notify_passengers_ride_cancelled,
@@ -17,7 +19,6 @@ PKT = timezone(timedelta(hours=5))
 
 
 def normalize_departure_time(value: datetime) -> datetime:
-    """Store ride times as Pakistan local wall time without tzinfo."""
     if value.tzinfo is None:
         return value
     return value.astimezone(PKT).replace(tzinfo=None)
@@ -82,7 +83,7 @@ def post_ride(
     db.flush()  # get new_ride.id
 
     # Save additional pickup points
-    from ..models import RidePickupPoint
+    
     if ride.pickup_points:
         for pp in ride.pickup_points:
             db.add(RidePickupPoint(
@@ -248,8 +249,7 @@ def pickup_passenger(
     except Exception as e:
         print(f"Notification failed: {e}")
     # Broadcast 'riding' to passenger via WS
-    from ..services.location_service import location_manager
-    import asyncio
+
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(req.ride_id, {
@@ -283,8 +283,7 @@ def arrive_passenger(
         print(f"Notification failed: {e}")
     # Broadcast 'arrived' status update directly to passenger's WS channel
     # This forces the passenger's screen to switch from history to the active ride
-    from ..services.location_service import location_manager
-    import asyncio
+    
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(req.ride_id, {
@@ -317,8 +316,6 @@ def complete_passenger_ride(
     except Exception as e:
         print(f"Notification failed: {e}")
 
-    from ..services.location_service import location_manager
-    import asyncio
 
     # Broadcast 'dropped' to passenger so their screen shows ride complete
     try:
@@ -419,7 +416,7 @@ def edit_ride(
     db: Session = Depends(get_db),
     current_user=Depends(require_driver)
 ):
-    from fastapi import Request
+
     ride = db.query(Ride).filter(Ride.id == ride_id).first()
     if not ride:
         raise HTTPException(status_code=404, detail="Ride not found")
@@ -501,8 +498,6 @@ def cancel_ride(
         r.status = "cancelled_by_driver"
     db.commit()
 
-    from ..services.location_service import location_manager
-    import asyncio
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(ride_id, {

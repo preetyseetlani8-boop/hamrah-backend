@@ -5,11 +5,11 @@ class Settings(BaseSettings):
     use_sqlite: bool = False
     sqlite_path: str = "hamrah_test.db"
 
-    database_url: str = "postgresql+psycopg2://username:password@localhost:5432/hamrah_db"
+    database_url: str = "postgresql+psycopg2://postgres:sunesara107@localhost:5432/fyp"
     database_hostname: str = "localhost"
     database_port: int = 5432
-    database_password: str = "postgres"
-    database_name: str = "hamrah_db"
+    database_password: str = "sunesara107"
+    database_name: str = "fyp"
     database_username: str = "postgres"
     secret_key: str
     algorithm: str
