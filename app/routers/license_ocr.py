@@ -8,9 +8,7 @@ from .. import schemas
 
 router = APIRouter(prefix="/license", tags=["License OCR"])
 
-# Lazy-load EasyOCR (heavy import)
 _reader = None
-
 
 def _get_reader():
     global _reader
@@ -27,7 +25,6 @@ def _get_reader():
 
 
 def _download_image(url: str, save_path: str):
-    """Download image from URL to local path."""
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Invalid image URL")
     try:
@@ -41,16 +38,14 @@ def _download_image(url: str, save_path: str):
 
 
 def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
-    """Regex-based field extraction from OCR text."""
 
     text = raw_text.replace("\n", " ").replace("  ", " ").strip()
 
-    # ── License Number ──
     license_number = None
     lic_patterns = [
-        r"[A-Z]{2,3}[- ]?\d{5,8}",        # DL-12345678, LE-12345
-        r"\d{4}[- ]\d{7}[- ]\d{1}",         # 3720-1234567-8 (old format)
-        r"[A-Z]{1,2}\d{6,8}",               # L12345678
+        r"[A-Z]{2,3}[- ]?\d{5,8}",       
+        r"\d{4}[- ]\d{7}[- ]\d{1}",   
+        r"[A-Z]{1,2}\d{6,8}",              
     ]
     for pat in lic_patterns:
         m = re.search(pat, text, re.IGNORECASE)
@@ -58,7 +53,6 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
             license_number = m.group()
             break
 
-    # ── CNIC ──
     cnic = None
     cnic_m = re.search(r"\d{5}[- ]?\d{7}[- ]?\d{1}", text)
     if cnic_m:
@@ -66,7 +60,6 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
         if "-" not in cnic:
             cnic = f"{cnic[:5]}-{cnic[5:12]}-{cnic[12]}"
 
-    # ── Dates ──
     dates = re.findall(r"\d{2}[-/\.]\d{2}[-/\.]\d{4}|\d{4}[-/\.]\d{2}[-/\.]\d{2}", text)
     issue_date = None
     expiry_date = None
@@ -76,7 +69,6 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
     elif len(dates) == 1:
         expiry_date = dates[0]
 
-    # ── Blood Group ──
     blood_group = None
     bg_m = re.search(r"(?:blood|blod)\s*(?:group|grp)?\s*[:\s]*([ABOabo]{1,2}[+-])", text, re.IGNORECASE)
     if not bg_m:
@@ -84,7 +76,6 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
     if bg_m:
         blood_group = bg_m.group(1).upper()
 
-    # ── Name ── (heuristic: first ALL CAPS line after keywords)
     name = None
     father_name = None
     lines = raw_text.strip().split("\n")
@@ -92,18 +83,15 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
 
     for i, line in enumerate(lines):
         line_clean = line.strip()
-        # Skip lines that are clearly not names
         if any(kw in line_clean.lower() for kw in ["islam", "republic", "pakistan", "authority", "govt"]):
             continue
-        # Name usually appears as ALL CAPS text line
         if line_clean.isupper() and len(line_clean.split()) >= 2 and len(line_clean) > 5:
             if not any(c.isdigit() for c in line_clean):
                 if name is None:
                     name = line_clean.title()
                 elif father_name is None and line_clean != line_clean.upper():
-                    pass  # skip
+                    pass  
 
-    # Try another approach: lines with only alphabetic chars
     if name is None:
         for line in lines:
             clean = line.strip()
@@ -125,7 +113,6 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
 
 
 def _is_expired(expiry_str: str):
-    """Check if license is expired based on expiry date string."""
     if not expiry_str:
         return None
     for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y-%m-%d", "%Y/%m/%d"):
@@ -139,7 +126,6 @@ def _is_expired(expiry_str: str):
 
 @router.post("/verify", response_model=schemas.LicenseVerifyResponse)
 def verify_license(payload: schemas.LicenseVerifyRequest):
-    """Flutter se license image URL le kar OCR karta hai aur data extract karta hai."""
 
     upload_dir = "uploads"
     os.makedirs(upload_dir, exist_ok=True)
@@ -150,7 +136,6 @@ def verify_license(payload: schemas.LicenseVerifyRequest):
         _download_image(payload.license_image_url, img_path)
         reader = _get_reader()
 
-        # Pass numpy array directly to avoid shape unpacking error
         import cv2 as _cv2
         _img = _cv2.imread(img_path)
         _gray = _cv2.cvtColor(_img, _cv2.COLOR_BGR2GRAY)
@@ -171,7 +156,6 @@ def verify_license(payload: schemas.LicenseVerifyRequest):
         extracted = _extract_fields(raw_text)
         expired = _is_expired(extracted.expiry_date)
 
-        # ── Check 1: License expired? ──
         if expired is True:
             return schemas.LicenseVerifyResponse(
                 verified=False,
@@ -181,9 +165,7 @@ def verify_license(payload: schemas.LicenseVerifyRequest):
                 message="License is expired. Please renew your license.",
             )
 
-        # ── Check 2: CNIC number match? ──
         if payload.cnic_number and extracted.cnic:
-            # Normalize both — remove dashes and spaces
             def _normalize(c): return re.sub(r"[-\s]", "", c or "")
             if _normalize(extracted.cnic) != _normalize(payload.cnic_number):
                 return schemas.LicenseVerifyResponse(
@@ -206,16 +188,12 @@ def verify_license(payload: schemas.LicenseVerifyRequest):
         )
 
     finally:
-        # Cleanup downloaded file
         if os.path.exists(img_path):
             os.remove(img_path)
-
-    # ── Health check ──
 
 
 @router.get("/health")
 def license_health():
-    """Check if EasyOCR is available."""
     try:
         import easyocr
         return {"status": "ok", "engine": "easyocr"}

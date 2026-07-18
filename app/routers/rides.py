@@ -80,9 +80,7 @@ def post_ride(
     )
 
     db.add(new_ride)
-    db.flush()  # get new_ride.id
-
-    # Save additional pickup points
+    db.flush() 
     
     if ride.pickup_points:
         for pp in ride.pickup_points:
@@ -104,7 +102,6 @@ def driver_active_rides(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_driver),
 ):
-    """List all active/ongoing rides for the driver (multiple rides allowed)."""
     rides = db.query(Ride).filter(
         Ride.driver_id == current_user.id,
         Ride.status.in_(["active", "full", "ongoing", "completed"]),
@@ -130,7 +127,6 @@ def driver_active_rides(
                     "status": req.status,
                     "fare": ride.fare_per_seat,
                 })
-        # Filter out dropped/rated for active passenger count
         active_passengers = [p for p in passengers if p["status"] not in ("dropped", "rated")]
         result.append({
             "id": ride.id,
@@ -202,7 +198,6 @@ def driver_ride_requests(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_driver),
 ):
-    """Get all pending ride requests for this driver's rides."""
     from ..models import RideRequest, DSUStudent
     my_ride_ids = [r.id for r in db.query(Ride).filter(
         Ride.driver_id == current_user.id).all()]
@@ -248,7 +243,6 @@ def pickup_passenger(
         notify_passenger_picked_up(db, passenger_id=req.passenger_id, driver_id=current_user.id)
     except Exception as e:
         print(f"Notification failed: {e}")
-    # Broadcast 'riding' to passenger via WS
 
     try:
         loop = asyncio.get_running_loop()
@@ -281,8 +275,6 @@ def arrive_passenger(
         notify_passenger_arrived(db, passenger_id=req.passenger_id, driver_id=current_user.id)
     except Exception as e:
         print(f"Notification failed: {e}")
-    # Broadcast 'arrived' status update directly to passenger's WS channel
-    # This forces the passenger's screen to switch from history to the active ride
     
     try:
         loop = asyncio.get_running_loop()
@@ -316,8 +308,6 @@ def complete_passenger_ride(
     except Exception as e:
         print(f"Notification failed: {e}")
 
-
-    # Broadcast 'dropped' to passenger so their screen shows ride complete
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(req.ride_id, {
@@ -329,7 +319,6 @@ def complete_passenger_ride(
     except RuntimeError:
         pass
 
-    # Check if ALL passengers are now dropped/rated — auto-complete the ride
     ride = db.query(Ride).filter(Ride.id == req.ride_id).first()
     if ride:
         still_active_count = db.query(RideRequest).filter(
@@ -339,7 +328,6 @@ def complete_passenger_ride(
         if still_active_count == 0:
             ride.status = "completed"
             db.commit()
-            # Broadcast overall ride completed so driver screen auto-navigates to rating
             try:
                 loop = asyncio.get_running_loop()
                 loop.create_task(location_manager.broadcast_location(ride.id, {
@@ -375,7 +363,6 @@ def complete_ride(
 
     ride.status = "completed"
 
-    # Mark all active passengers as dropped
     db.query(RideRequest).filter(
         RideRequest.ride_id == ride_id,
         RideRequest.status.in_(["pickup", "riding", "accepted", "picked_up", "arrived"])
@@ -383,7 +370,6 @@ def complete_ride(
 
     db.commit()
 
-    # fetch passengers AFTER commit
     completed_requests = db.query(RideRequest).filter(
         RideRequest.ride_id == ride_id,
         RideRequest.status.in_(["dropped", "completed"])
@@ -486,7 +472,6 @@ def cancel_ride(
     if ride.status in ["completed", "cancelled"]:
         raise HTTPException(status_code=400, detail=f"Ride already {ride.status}")
 
-    # fetch BEFORE commit
     affected = db.query(RideRequest).filter(
         RideRequest.ride_id == ride_id,
         RideRequest.status.in_(["pending", "accepted"])

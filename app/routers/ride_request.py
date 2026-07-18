@@ -105,8 +105,6 @@ async def request_ride(
 
     return ride_request
 
-
-#for real time ride request
 @router.websocket("/ws/driver")
 async def driver_ride_requests_ws(websocket: WebSocket):
     token = websocket.query_params.get("token")
@@ -184,7 +182,6 @@ def accept_request(
     except Exception as e:
         print(f"Notification failed: {e}")
 
-    # Broadcast to passenger WS that their request was accepted
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(location_manager.broadcast_location(req.ride_id, {
@@ -306,7 +303,6 @@ def get_active_ride(
     driver = db.query(models.User).filter(models.User.id == ride.driver_id).first() if ride else None
     vehicle = db.query(models.Vehicle).filter(models.Vehicle.user_id == ride.driver_id).first() if ride else None
 
-    # Get latest driver location for ETA
     driver_location = db.query(models.RideLocation).filter(
         models.RideLocation.ride_id == req.ride_id
     ).order_by(models.RideLocation.timestamp.desc()).first()
@@ -324,7 +320,6 @@ def get_active_ride(
         dist_km = R * 2 * atan2(sqrt(a), sqrt(1-a))
         eta_minutes = max(1, round((dist_km / 30) * 60))
 
-    # Use request status for better accuracy!
     ride_status = req.status
     status_map = {
         'pending':   'Waiting for driver to accept',
@@ -424,7 +419,6 @@ def search_rides(
     print(f"[SEARCH] Total active rides: {len(rides)}, target_time={target_time}")
     results = []
     for ride in rides:
-        # Build driver route points: Start -> Extra Pickups (ordered) -> Destination
         route_points = [(ride.from_lat, ride.from_lng)]
         extra_points = db.query(models.RidePickupPoint).filter(
             models.RidePickupPoint.ride_id == ride.id
@@ -433,7 +427,6 @@ def search_rides(
             route_points.append((pp.lat, pp.lng))
         route_points.append((ride.to_lat, ride.to_lng))
 
-        # Check if the passenger's pickup and dropoff are along the driver's path (within 5.0 km threshold)
         along_way = is_along_the_way(from_lat, from_lng, to_lat, to_lng, route_points, threshold_km=7.0)
         print(f"  Ride {ride.id}: along_way={along_way}, dep={ride.departure_time}, gender={ride.gender_filter}")
 

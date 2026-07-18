@@ -5,7 +5,6 @@ def send_notification(tokens, title, body, data: dict = None):
     if isinstance(tokens, str):
         tokens = [tokens]
 
-    # FCM data values must be strings
     str_data = {k: str(v) for k, v in (data or {}).items()}
 
     try:

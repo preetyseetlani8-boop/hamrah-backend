@@ -34,7 +34,6 @@ def register_driver(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(oauth2.get_current_user),
 ):
-    """Passenger → driver upgrade for logged-in users."""
     if current_user.dsu_reg_id != payload.dsu_reg_id:
         raise HTTPException(status_code=400, detail="DSU Registration ID mismatch")
 

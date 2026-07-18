@@ -24,24 +24,19 @@ class User(Base):
     password = Column(String(255), nullable=False)
     gender = Column(String(50), nullable=False)
 
-    # ✅ NEW: user can have both roles
-    is_passenger = Column(Boolean, default=True)   # passenger signup => True
-    is_driver = Column(Boolean, default=False)     # driver enable => True
+    is_passenger = Column(Boolean, default=True)  
+    is_driver = Column(Boolean, default=False)     
 
-    # ✅ role column now acts as "active_mode"
-    # "passenger" / "driver"
     role = Column(String(10), nullable=False, server_default="passenger")
 
     nic_image_url = Column(Text, nullable=True)
     live_image_url = Column(Text, nullable=True)
     license_image_url = Column(Text, nullable=True)
 
-    # OTP
     is_verified = Column(Boolean, default=False)
     otp_code = Column(String(6), nullable=True)
     otp_expiry = Column(DateTime, nullable=True)
 
-    # FORGOT PASSWORD
     reset_token = Column(String(255), nullable=True)
     reset_token_expiry = Column(DateTime, nullable=True)
 
@@ -111,7 +106,7 @@ class RideRequest(Base):
     pickup_lat = Column(Float, nullable=True)
     pickup_lng = Column(Float, nullable=True)
 
-    status = Column(String, default="pending")  # pending/accepted/rejected/cancelled...
+    status = Column(String, default="pending")  # pending/accepted/rejected/cancelled
     distance_from_route = Column(Float, default=0.0)
 
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
@@ -217,10 +212,10 @@ class Notification(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
-    type = Column(String(50), nullable=False)   # e.g. "ride_recommendation", "new_ride_request"
+    type = Column(String(50), nullable=False)   
     title = Column(String(200), nullable=False)
     body = Column(Text, nullable=False)
-    data = Column(JSON, nullable=True)           # ride_id, driver_id, etc. — same info FCM payload has
+    data = Column(JSON, nullable=True)           
 
     is_read = Column(Boolean, default=False)
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

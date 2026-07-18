@@ -12,7 +12,6 @@ def require_driver(
     if not current_user.is_driver or current_user.role != "driver":
         raise HTTPException(status_code=403, detail="Driver mode required")
 
-    # onboarding must be complete
     if not current_user.nic_image_url or not current_user.live_image_url or not current_user.license_image_url:
         raise HTTPException(status_code=403, detail="Complete driver verification first")
 

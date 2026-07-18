@@ -29,13 +29,13 @@ def verify_access_token(token: str, credentials_exception):
             raise credentials_exception
         token_data = schemas.TokenData(id=int(user_id))
 
-    except ExpiredSignatureError:                        # ← add this block FIRST
+    except ExpiredSignatureError:                       
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="session_expired",                   # ← Flutter checks this string
+            detail="session_expired",                  
             headers={"WWW-Authenticate": "Bearer"}
         )
-    except JWTError:                                     # ← keep this as fallback
+    except JWTError:        #fallback
         raise credentials_exception
 
     return token_data

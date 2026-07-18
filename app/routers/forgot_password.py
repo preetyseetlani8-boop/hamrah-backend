@@ -9,7 +9,6 @@ from ..services import mail_service
 router = APIRouter(prefix="/password", tags=["Forgot Password"])
 
 
-#  REQUEST PASSWORD RESET — sends OTP to email
 @router.post("/forgot")
 def forgot_password(
     request: schemas.ForgotPasswordRequest,
@@ -20,7 +19,6 @@ def forgot_password(
     ).first()
 
     if not user:
-        # Don't reveal if email exists or not for security
         return {"message": "If the email exists, an OTP has been sent"}
 
     otp_code = utils.generate_otp()
@@ -44,8 +42,6 @@ def forgot_password(
 
     return {"message": "OTP sent to email"}
 
-
-#  VERIFY OTP
 @router.post("/verify-otp")
 def verify_otp(
     request: schemas.ForgotPasswordVerifyOTP,

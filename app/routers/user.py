@@ -48,8 +48,6 @@ def get_me(current_user: models.User = Depends(oauth2.get_current_user),
     )
 
 
-
-# Switch mode logic
 @router.patch("/profile")
 def update_profile(
     payload: schemas.ProfileUpdate,
@@ -106,7 +104,6 @@ def create_passenger(user: schemas.PassengerCreate, db: Session = Depends(get_db
 
     existing = db.query(models.User).filter(models.User.dsu_reg_id == user.dsu_reg_id).first()
     if existing:
-        # Already registered as driver → add passenger role
         if existing.is_driver and not existing.is_passenger:
             existing.is_passenger = True
             otp_code = utils.generate_otp()
@@ -211,8 +208,6 @@ def create_driver(driver: schemas.DriverCreate, db: Session = Depends(get_db)):
     upload_dir = "uploads"
     os.makedirs(upload_dir, exist_ok=True)
 
-    # Face verification already done via /face-verification/verify endpoint
-
     otp_code = utils.generate_otp()
     otp_expiry = utils.otp_expiry_time()
     mail_service.send_otp_email(driver.email, otp_code)
@@ -230,7 +225,7 @@ def create_driver(driver: schemas.DriverCreate, db: Session = Depends(get_db)):
         nic_image_url=driver.cnic_image_url,
         live_image_url=driver.live_image_url,
         license_image_url=driver.license_image_url,
-        is_passenger=False,  # pure driver — no passenger mode
+        is_passenger=False,  
         is_driver=True,
         role="driver",
         is_verified=False,
@@ -261,7 +256,6 @@ def create_driver(driver: schemas.DriverCreate, db: Session = Depends(get_db)):
     }
 
 
-# Driver enable (Passenger -> Driver upgrade)
 @router.post("/enable_driver")
 def enable_driver(payload: schemas.DriverEnable, db: Session = Depends(get_db)):
     student = db.query(models.DSUStudent).filter_by(dsu_reg_id=payload.dsu_reg_id).first()
@@ -292,9 +286,6 @@ def enable_driver(payload: schemas.DriverEnable, db: Session = Depends(get_db)):
             print(f"[ENABLE DRIVER] FAIL: vehicle already registered = {v.vehicle_number}")
             raise HTTPException(status_code=400, detail=f"Vehicle already registered: {v.vehicle_number}")
 
-    # Face verification already done via /face-verification/verify endpoint
-    # Images are already uploaded via /upload/ and URLs are passed in payload
-
     otp_code = utils.generate_otp()
     otp_expiry = utils.otp_expiry_time()
     otp_email = payload.email if payload.email else existing_user.email
@@ -304,7 +295,6 @@ def enable_driver(payload: schemas.DriverEnable, db: Session = Depends(get_db)):
     existing_user.is_passenger = True
     existing_user.role = "driver"
 
-    # Store the HTTP URLs from the payload (already uploaded by frontend via /upload/)
     existing_user.nic_image_url = payload.cnic_image_url
     existing_user.live_image_url = payload.live_image_url
     existing_user.license_image_url = payload.license_image_url

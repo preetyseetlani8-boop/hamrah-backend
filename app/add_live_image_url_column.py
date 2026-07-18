@@ -1,14 +1,9 @@
-"""
-Migration script to add live_image_url column to users table
-Run this script once to update your database schema
-"""
 from app.database import engine
 from sqlalchemy import text
 
 def add_live_image_url_column():
     """Add live_image_url column to users table if it doesn't exist"""
     with engine.connect() as connection:
-        # Check if column already exists
         check_query = text("""
             SELECT column_name 
             FROM information_schema.columns 
@@ -20,7 +15,6 @@ def add_live_image_url_column():
             print("[OK] Column 'live_image_url' already exists in users table")
             return
         
-        # Add the column
         alter_query = text("""
             ALTER TABLE users 
             ADD COLUMN live_image_url TEXT

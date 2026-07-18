@@ -7,7 +7,7 @@ id_face = extract_face(ID_IMAGE, "id")
 live_face = extract_face(LIVE_IMAGE, "live")
 
 if id_face is None or live_face is None:
-    print("❌ Face extract nahi hui")
+    print("Face not extracted")
 else:
     match, distance = compare_faces(id_face, live_face)
     print("MATCH:", match)

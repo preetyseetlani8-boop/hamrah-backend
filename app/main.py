@@ -37,7 +37,6 @@ class MaskTokenFilter(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(MaskTokenFilter())
 
-# Ye line ensure karegi ke models import ho chuke hain
 models.Base.metadata.create_all(bind=engine)
 
 @asynccontextmanager
@@ -46,10 +45,8 @@ async def lifespan(app):
     yield
     stop_scheduler()
 
-# SIRF EK BAAR app banana hai — lifespan ke saath
 app = FastAPI(lifespan=lifespan)
 
-# CORS Middleware Configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -77,11 +74,9 @@ app.include_router(chat.router)
 app.include_router(vehicles.router)
 app.include_router(drivers.router)
 
-# Static file serving for uploaded images
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-# Firebase INIT — always load from project root (not cwd / old hardcoded paths)
 _firebase_key = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "firebase_key.json")
 if os.path.exists(_firebase_key):
     cred = credentials.Certificate(_firebase_key)
@@ -90,4 +85,3 @@ if os.path.exists(_firebase_key):
 else:
     print(f"[Firebase] key not found: {_firebase_key}")
 
-# uvicorn app.main:app --host 0.0.0.0 --port 8000

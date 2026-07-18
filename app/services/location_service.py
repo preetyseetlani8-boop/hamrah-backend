@@ -43,12 +43,9 @@ class LocationManager:
         for conn in disconnected:
             self.active_connections[ride_id].remove(conn)
 
-
-# Global instance
 location_manager = LocationManager()
 
 
-# ETA FUNCTION (OSRM)
 async def get_eta(origin_lat, origin_lng, dest_lat, dest_lng) -> int | None:
 
     url = (

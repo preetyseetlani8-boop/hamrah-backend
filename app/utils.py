@@ -21,15 +21,12 @@ def verify(plain_password: str, hash_password: str) -> bool:
     except Exception:
         return False
 
-# OTP SYSTEM
-
 def generate_otp() -> str:
     return str(random.randint(100000, 999999))
 
 
 
 def otp_expiry_time(minutes: int = 3) -> datetime:
-    # Generate OTP expiry time (default: 3 minutes from now)
     return datetime.utcnow() + timedelta(minutes=minutes)
 
 
@@ -94,15 +91,11 @@ def is_along_the_way(p_from_lat, p_from_lng, p_to_lat, p_to_lng, route_points, t
             best_dropoff_idx = i
             best_dropoff_t = t_d
             
-    # Be lenient: if pickup OR dropoff is within threshold, accept
-    # (previously required both, which was too strict)
     if min_pickup_dist <= threshold_km or min_dropoff_dist <= threshold_km:
         if best_pickup_idx < best_dropoff_idx:
             return True
         elif best_pickup_idx == best_dropoff_idx:
             return best_pickup_t < best_dropoff_t
-        # If dropoff comes before pickup, check if dropoff is at the start
-        # (passenger can still be on the way)
         if best_dropoff_idx < best_pickup_idx and min_dropoff_dist <= threshold_km:
             return True
             

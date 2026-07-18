@@ -36,64 +36,6 @@ def get_messages(
     ]
 
 
-# @router.post("/send")
-# def send_message(
-#     data: SendMessageRequest,
-#     db: Session = Depends(get_db),
-#     current_user=Depends(oauth2.get_current_user)
-# ):
-#     # Verify ride exists
-#     ride = db.query(models.Ride).filter(models.Ride.id == data.ride_id).first()
-#     if not ride:
-#         raise HTTPException(status_code=404, detail="Ride not found")
-
-#     msg = models.ChatMessage(
-#         ride_id=data.ride_id,
-#         sender_id=current_user.id,
-#         message=data.message,
-#     )
-#     db.add(msg)
-#     db.commit()
-#     db.refresh(msg)
-
-#     # Send notification to other party
-#     try:
-#         ride = db.query(models.Ride).filter(models.Ride.id == data.ride_id).first()
-#         if ride:
-#             # Find the other user (driver or passenger)
-#             if current_user.id == ride.driver_id:
-#                 # Driver sent → notify passenger
-#                 requests = db.query(models.RideRequest).filter(
-#                     models.RideRequest.ride_id == data.ride_id,
-#                     models.RideRequest.status.in_(['accepted', 'picked_up'])
-#                 ).all()
-#                 for req in requests:
-#                     tokens = [t.token for t in db.query(models.DeviceToken).filter(
-#                         models.DeviceToken.user_id == req.passenger_id).all()]
-#                     if tokens:
-#                         send_notification(tokens,
-#                             title=f"New message from {current_user.first_name}",
-#                             body=data.message)
-#             else:
-#                 # Passenger sent → notify driver
-#                 tokens = [t.token for t in db.query(models.DeviceToken).filter(
-#                     models.DeviceToken.user_id == ride.driver_id).all()]
-#                 if tokens:
-#                     send_notification(tokens,
-#                         title=f"New message from {current_user.first_name}",
-#                         body=data.message)
-#     except Exception as e:
-#         print(f"Chat notification failed: {e}")
-
-#     return {
-#         'id':       msg.id,
-#         'text':     msg.message,
-#         'from_me':  True,
-#         'sender_id': msg.sender_id,
-#         'time':     msg.created_at.isoformat() if msg.created_at else '',
-#     }
-
-
 @router.post("/send")
 def send_message(
     data: SendMessageRequest,

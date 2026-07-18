@@ -19,7 +19,6 @@ router = APIRouter(
 
 
 def _download_image(url: str, save_path: str):
-    """Download image from URL to local path."""
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Invalid image URL")
 
@@ -33,7 +32,6 @@ def _download_image(url: str, save_path: str):
         raise HTTPException(status_code=400, detail=f"Image download error: {str(e)}")
 
 
-# ── Original camera-based endpoint (backward compatible) ──
 @router.post("/verify-cnic")
 def verify_cnic(cnic_image: UploadFile = File(...)):
     upload_dir = "uploads"
@@ -77,10 +75,8 @@ def verify_cnic(cnic_image: UploadFile = File(...)):
         shutil.rmtree("temp_faces", ignore_errors=True)
 
 
-# ── New URL-based endpoint for Flutter ──
 @router.post("/verify", response_model=schemas.FaceVerifyResponse)
 def verify_face_urls(payload: schemas.FaceVerifyRequest):
-    """Flutter se dono image URLs le kar face match karta hai."""
 
     upload_dir = "uploads"
     os.makedirs(upload_dir, exist_ok=True)

@@ -9,7 +9,6 @@ router = APIRouter(
     tags=["Vehicles"]
 )
 
-
 @router.get("/", response_model=list[schemas.VehicleOut])
 def list_vehicles(
     db: Session = Depends(get_db),
@@ -112,7 +111,6 @@ def sync_vehicles(
                 detail=f"Vehicle already registered: {vehicle_data.vehicle_number}"
             )
 
-        # UPDATE EXISTING VEHICLE
         if (
             vehicle_data.id is not None and
             vehicle_data.id in existing_map
@@ -127,7 +125,6 @@ def sync_vehicles(
 
             incoming_ids.add(vehicle.id)
 
-        # CREATE NEW VEHICLE
         else:
 
             new_vehicle = models.Vehicle(
@@ -143,7 +140,6 @@ def sync_vehicles(
 
             incoming_ids.add(new_vehicle.id)
 
-    # DELETE REMOVED VEHICLES
     for vehicle in existing_vehicles:
 
         if vehicle.id not in incoming_ids:

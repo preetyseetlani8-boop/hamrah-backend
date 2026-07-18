@@ -67,7 +67,6 @@ def start_ride(ride_id: int, db=Depends(get_db), current_user=Depends(require_dr
         "ws_url": f"/location/ws/{ride_id}"
     }
 
-# WEBSOCKET LIVE LOCATION
 @router.websocket("/ws/{ride_id}")
 async def location_websocket(websocket: WebSocket, ride_id: int):
     print("WEBSOCKET CONNECTED")
@@ -123,10 +122,8 @@ async def location_websocket(websocket: WebSocket, ride_id: int):
                 ))
                 db.commit()
 
-                # NEXT STOP
                 next_stop = get_next_pickup(ride_id, db, lat, lng)
                 
-                # ETA
                 eta_seconds = None
                 eta_minutes = None
 
@@ -140,7 +137,6 @@ async def location_websocket(websocket: WebSocket, ride_id: int):
                 if eta_seconds is not None:
                      eta_minutes = max(1, int(eta_seconds / 60)) if eta_seconds > 0 else 0
 
-                # BROADCAST
                 await location_manager.broadcast_location(ride_id, {
                     "type": "driver_location",
                     "ride_id": ride_id,
@@ -151,7 +147,6 @@ async def location_websocket(websocket: WebSocket, ride_id: int):
                     "next_stop": next_stop
                 })
             else:
-                # BROADCAST PASSENGER LOCATION
                 await location_manager.broadcast_location(ride_id, {
                     "type": "passenger_location",
                     "ride_id": ride_id,

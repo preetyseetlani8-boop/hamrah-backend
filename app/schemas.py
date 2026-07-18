@@ -35,7 +35,7 @@ class VehicleCreate(BaseModel):
     vehicle_model: Optional[str] = None
     vehicle_colour: Optional[str] = None
 class VehicleCreateWithId(BaseModel):
-    id: Optional[int] = None          # None = new vehicle, int = existing
+    id: Optional[int] = None          
     vehicle_number: str
     mode_of_transport: TransportMode
     vehicle_model: Optional[str] = None
@@ -67,9 +67,8 @@ class DriverEnable(BaseModel):
     cnic_image_url: str
     live_image_url: str
     vehicles: List[VehicleCreate]
-    email: Optional[str] = None  # form wali email — OTP yahan bhejenge
+    email: Optional[str] = None  
 
-# what frontend needs to show correct screen
 class MeOut(BaseModel):
     id: int
     first_name: str
@@ -155,7 +154,7 @@ class RideCreate(BaseModel):
     to_lat: float
     to_lng: float
     departure_time: datetime
-    seats_available: Optional[int] = None     #frontend can omit for bike
+    seats_available: Optional[int] = None     
     ac: Optional[bool] = None
     gender_filter: str = "any"
     fare_per_seat: float = 0.0
@@ -300,7 +299,6 @@ class UnratedRideOut(BaseModel):
     completed_at: Optional[str] = None
 
 
-# ── Face Verification ──
 class FaceVerifyRequest(BaseModel):
     cnic_image_url: str
     live_image_url: str
@@ -312,7 +310,6 @@ class FaceVerifyResponse(BaseModel):
     message: str
 
 
-# ── License OCR ──
 class LicenseVerifyRequest(BaseModel):
     license_image_url: str
     cnic_number: Optional[str] = None

@@ -15,7 +15,6 @@ class Settings(BaseSettings):
     algorithm: str
     access_token_expire_minutes: int
 
-    # Email settings (can be accessed as email_host, email_user, etc.)
     email_host: str
     email_port: int
     email_user: str
@@ -30,13 +29,11 @@ class Settings(BaseSettings):
     sos_hamrah_support_number: str
     sos_campus_security_number: str
 
-    # AI / LLM (for AI-based ride recommendations)
-    # Supports OpenAI-compatible APIs. Set provider to "openai", "gemini", or "groq"
-    ai_provider: str = "openai"  # "openai" | "gemini" | "groq"
-    ai_api_key: str = ""         # API key for the chosen provider
-    ai_model: str = "gpt-4o-mini"  # default model (use "gemini-1.5-flash" for Gemini, "llama-3.1-70b-versatile" for Groq)
-    ai_enabled: bool = False     # Set True to enable AI-based recommendations
-    ai_recommendation_hour: int = 22  # 10 PM in 24-hour format
+    ai_provider: str = "openai"  
+    ai_api_key: str = ""        
+    ai_model: str = "gpt-4o-mini"  
+    ai_enabled: bool = False     
+    ai_recommendation_hour: int = 22 
     ai_recommendation_minute: int = 0
 
     class Config:

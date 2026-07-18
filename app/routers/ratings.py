@@ -27,15 +27,12 @@ def submit_rating(
         models.RideRequest.status.in_(["accepted", "picked_up", "arrived", "riding", "dropped", "completed", "rated", "finished"]),
     ).first()
     if not ride_request:
-        # Add debug log to see what's happening
         import logging
         logger = logging.getLogger(__name__)
         all_requests_for_ride = db.query(models.RideRequest).filter(models.RideRequest.ride_id == data.ride_id).all()
         logger.info(f"Rating submission failed for passenger {current_user.id} on ride {data.ride_id}")
         logger.info(f"All requests for ride {data.ride_id}: {[{'id': r.id, 'passenger_id': r.passenger_id, 'status': r.status} for r in all_requests_for_ride]}")
         raise HTTPException(status_code=403, detail="You were not a passenger on this ride")
-
-    # one rating per ride per passenger
     existing = db.query(models.Rating).filter(
         models.Rating.ride_id == data.ride_id,
         models.Rating.passenger_id == current_user.id,
@@ -63,7 +60,6 @@ def submit_passenger_rating(
     db: Session = Depends(database.get_db),
     current_user=Depends(oauth2.get_current_user),
 ):
-    # Verify current user is a driver (role might be driver or is_driver flag is True)
     if not current_user.is_driver:
         raise HTTPException(status_code=403, detail="Only drivers can rate passengers")
 
@@ -77,7 +73,6 @@ def submit_passenger_rating(
     if ride.status != "completed":
         raise HTTPException(status_code=400, detail="You can only rate passengers of a completed ride")
 
-    # verify passenger has a request on this ride
     ride_request = db.query(models.RideRequest).filter(
         models.RideRequest.ride_id == data.ride_id,
         models.RideRequest.passenger_id == data.passenger_id,
@@ -86,7 +81,6 @@ def submit_passenger_rating(
     if not ride_request:
         raise HTTPException(status_code=400, detail="This user is not a passenger on this ride")
 
-    # one rating per passenger per ride
     existing = db.query(models.PassengerRating).filter(
         models.PassengerRating.ride_id == data.ride_id,
         models.PassengerRating.passenger_id == data.passenger_id,
@@ -104,14 +98,12 @@ def submit_passenger_rating(
     )
     db.add(rating)
 
-    # Mark this passenger's request as 'rated'
     if ride_request:
         ride_request.status = "rated"
 
     db.commit()
     db.refresh(rating)
 
-    # Check if ALL passengers are now rated — ride is fully settled
     unrated_count = db.query(models.RideRequest).filter(
         models.RideRequest.ride_id == data.ride_id,
         models.RideRequest.status.in_(["dropped", "completed"]),
@@ -125,10 +117,8 @@ def get_unrated_rides(
     db: Session = Depends(database.get_db),
     current_user=Depends(oauth2.get_current_user),
 ):
-    """Get all completed rides for the current passenger that haven't been rated yet."""
     import logging
     logger = logging.getLogger(__name__)
-    # Get all COMPLETED ride requests for this passenger (only those they actually were part of)
     all_requests = db.query(models.RideRequest).filter(
         models.RideRequest.passenger_id == current_user.id,
         models.RideRequest.status.in_(["dropped", "completed", "rated", "finished"])
@@ -140,18 +130,15 @@ def get_unrated_rides(
         if not req.ride_id:
             continue
 
-        # Get the ride
         ride = db.query(models.Ride).filter(models.Ride.id == req.ride_id).first()
         if not ride:
             continue
 
-        # Check if request is completed/dropped OR ride is completed
         request_done = req.status in ["dropped", "completed", "rated", "finished"]
         ride_done = ride.status in ["completed", "finished", "ended"]
         if not (request_done or ride_done):
             continue
 
-        # Check if passenger has already rated this ride
         existing = db.query(models.Rating).filter(
             models.Rating.ride_id == req.ride_id,
             models.Rating.passenger_id == current_user.id,
@@ -161,7 +148,6 @@ def get_unrated_rides(
 
         driver = db.query(models.User).filter(models.User.id == ride.driver_id).first()
 
-        # Get vehicle number from the relationship if available
         vehicle_number = ""
         try:
             if ride.vehicle and ride.vehicle.vehicle_number:

@@ -1,7 +1,3 @@
-# AI-powered + rule-based fallback recommendation service.
-# Uses an LLM (OpenAI / Gemini / Groq) to analyze a passenger's ride history
-# and determine their most likely route + time. Falls back to a rule-based
-# statistical pattern detector if no AI key is set.
 import json
 import logging
 import math
@@ -270,7 +266,6 @@ def _resolve_address(db: Session, lat: float, lng: float) -> str:
     return f"{lat:.4f}, {lng:.4f}"
 
 
-#compare active rides with passenger's history
 def find_matching_rides(db: Session, pattern: dict, passenger_id: int) -> list:
     target_weekday = pattern.get("weekday")
     target_hour    = pattern.get("hour", 0)
@@ -353,7 +348,6 @@ def find_matching_rides(db: Session, pattern: dict, passenger_id: int) -> list:
     logger.info(f"[Recommendations] found {len(matched)} matching rides")
     return matched
 
-#sends recommendation notification to passenger
 def send_recommendation_notification(
     db: Session, passenger_id: int, rides: list, reason: str
 ):
@@ -404,12 +398,9 @@ def send_recommendation_notification(
         "reason":          reason,
     }
 
-    # Push notification (best-effort — fcm_service already catches/logs its own errors)
     if tokens:
         send_notification(tokens, title=title, body=body, data=payload)
 
-    # ALWAYS persist to notification history, regardless of whether push succeeded,
-    # so the frontend can show it as an AI-generated recommendation.
     from app.services.notification_logic import save_notification
     save_notification(
         db, passenger_id, title, body,
@@ -417,8 +408,6 @@ def send_recommendation_notification(
         data=payload,
     )
 
-
-#main fn: Identify passengers with notification token and ride histor, collect history, match pattern and send recommendation
 def run_recommendations(db: Session) -> list:
     passengers_with_tokens = (
         db.query(User)

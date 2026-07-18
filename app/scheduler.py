@@ -11,8 +11,6 @@ scheduler = BackgroundScheduler()
 
 
 def recommendation_job():
-    """Runs daily — uses an LLM to analyse ride history and notify
-    passengers about matching driver offers."""
     db = SessionLocal()
     try:
         logger.info("Scheduler: Running AI ride recommendations...")

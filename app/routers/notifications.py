@@ -8,8 +8,6 @@ from app import oauth2
 
 router = APIRouter()
 
-
-# Save token — supports both /save-token and /update-fcm-token
 @router.post("/save-token")
 @router.post("/update-fcm-token")
 @router.post("/users/save-token")
@@ -23,13 +21,11 @@ def save_token(
     if not token_value:
         return {"message": "No token provided"}
 
-    # Remove same token from ALL other users (same phone, different account)
     db.query(DeviceToken).filter(
         DeviceToken.token == token_value,
         DeviceToken.user_id != current_user.id
     ).delete()
 
-    # Save token for current user if not exists
     existing = db.query(DeviceToken).filter(
         DeviceToken.user_id == current_user.id,
         DeviceToken.token == token_value

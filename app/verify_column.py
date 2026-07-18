@@ -1,11 +1,7 @@
-"""
-Quick script to verify the live_image_url column exists
-"""
 from app.database import engine
 from sqlalchemy import text, inspect
 
 def verify_column():
-    """Check if live_image_url column exists"""
     inspector = inspect(engine)
     columns = [col['name'] for col in inspector.get_columns('users')]
     
