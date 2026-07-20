@@ -224,7 +224,6 @@ def driver_ride_requests(
         })
     return result
 
-
 @router.post("/requests/{request_id}/pickup")
 def pickup_passenger(
     request_id: int,
@@ -237,6 +236,11 @@ def pickup_passenger(
     if req.status not in ("pickup", "arrived"):
         raise HTTPException(status_code=400, detail="Cannot start ride only after driver has arrived at pickup")
     req.status = "riding"
+
+    ride = db.query(Ride).filter(Ride.id == req.ride_id).first()
+    if ride and ride.status in ("active", "full"):
+        ride.status = "ongoing"
+
     db.commit()
     try:
         from ..services.notification_logic import notify_passenger_picked_up

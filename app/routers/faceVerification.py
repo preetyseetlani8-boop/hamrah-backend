@@ -17,7 +17,7 @@ router = APIRouter(
     tags=["Face Verification"],
 )
 
-
+#download image from url and save on local system
 def _download_image(url: str, save_path: str):
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Invalid image URL")
@@ -31,7 +31,7 @@ def _download_image(url: str, save_path: str):
     except requests.RequestException as e:
         raise HTTPException(status_code=400, detail=f"Image download error: {str(e)}")
 
-
+#compare NIC image and live webcam image
 @router.post("/verify-cnic")
 def verify_cnic(cnic_image: UploadFile = File(...)):
     upload_dir = "uploads"
@@ -74,7 +74,7 @@ def verify_cnic(cnic_image: UploadFile = File(...)):
     finally:
         shutil.rmtree("temp_faces", ignore_errors=True)
 
-
+#compare already uploaded urls
 @router.post("/verify", response_model=schemas.FaceVerifyResponse)
 def verify_face_urls(payload: schemas.FaceVerifyRequest):
 

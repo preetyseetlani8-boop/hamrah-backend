@@ -13,6 +13,7 @@ class SendMessageRequest(BaseModel):
     message: str
 
 
+#fetch all messages of a ride to show history
 @router.get("/{ride_id}/messages")
 def get_messages(
     ride_id: int,
@@ -35,7 +36,7 @@ def get_messages(
         for m in messages
     ]
 
-
+#save messages in db and notify other user about message
 @router.post("/send")
 def send_message(
     data: SendMessageRequest,

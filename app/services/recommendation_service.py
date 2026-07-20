@@ -82,7 +82,7 @@ def call_llm(history: list[dict]) -> dict | None:
         "they are MOST LIKELY to want next. "
         "ONLY OUTPUT A JSON OBJECT, NO OTHER TEXT AT ALL, NO EXPLANATIONS, NO CODE, NO MARKDOWN."
     )
-    user_prompt = f"""Passenger ride history (last 60 days):
+    user_prompt = f"""Passenger ride history (last 7 days):
 {json.dumps(history, indent=2, default=str)}
 
 Return a JSON object with these exact keys:
@@ -168,9 +168,7 @@ If the history is empty or too sparse, return JSON: {{"weekday": null}}."""
 
 
 def get_passenger_patterns(db: Session, passenger_id: int) -> list[dict]:
-    """Rule-based fallback: groups rides by weekday. Any weekday with
-    >= MIN_RIDES_FOR_PATTERN rides becomes its own pattern entry —
-    a passenger can have multiple recurring weekdays (e.g. Mon + Wed)."""
+    
     since = (datetime.now(timezone.utc) - timedelta(days=30)).replace(tzinfo=None)
 
     requests = (

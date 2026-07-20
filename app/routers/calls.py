@@ -11,6 +11,7 @@ class SignalingRoom:
 
     def __init__(self):        self._rooms: Dict[int, List[tuple]] = {}
 
+    #add user in signaling room/call room 
     async def join(self, ride_id: int, user_id: int, ws: WebSocket):
         if ride_id not in self._rooms:
             self._rooms[ride_id] = []
@@ -20,13 +21,15 @@ class SignalingRoom:
         else:
             await ws.send_json({"type": "waiting_for_peer"})
 
-    def leave(self, ride_id: int, ws: WebSocket):
+    #remove user from room when call is disconnected
+    def leave(self, ride_id: int, ws: WebSocket):  
         if ride_id not in self._rooms:
             return
         self._rooms[ride_id] = [(uid, w) for uid, w in self._rooms[ride_id] if w != ws]
         if not self._rooms[ride_id]:
             del self._rooms[ride_id]
 
+    #for message forwarding
     async def relay(self, ride_id: int, sender_ws: WebSocket, message: dict):
         if ride_id not in self._rooms:
             return
@@ -40,6 +43,7 @@ class SignalingRoom:
 
 signaling_room = SignalingRoom()
 
+#for real time connection esablishment
 @router.websocket("/ws/{ride_id}")
 async def call_signaling_ws(websocket: WebSocket, ride_id: int):
 
@@ -80,6 +84,7 @@ async def call_signaling_ws(websocket: WebSocket, ride_id: int):
             pass
         print(f"[CALL-WS] User {user_id} left signaling room for ride {ride_id}")
 
+#send call notification to other user through firebase
 @router.post("/notify")
 def notify_call(
     ride_id: int,
@@ -148,6 +153,7 @@ def notify_call(
 
     return {"status": "notified", "ride_id": ride_id, "caller": caller_name}
 
+#user has accepted call
 @router.post("/accept")
 def accept_call(
     ride_id: int,

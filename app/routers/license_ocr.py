@@ -10,7 +10,7 @@ router = APIRouter(prefix="/license", tags=["License OCR"])
 
 _reader = None
 
-def _get_reader():
+def _get_reader():   #load ocr engine EasyOCR
     global _reader
     if _reader is None:
         try:
@@ -23,7 +23,7 @@ def _get_reader():
             )
     return _reader
 
-
+#download image from url
 def _download_image(url: str, save_path: str):
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Invalid image URL")
@@ -36,7 +36,7 @@ def _download_image(url: str, save_path: str):
     except requests.RequestException as e:
         raise HTTPException(status_code=400, detail=f"Image download error: {str(e)}")
 
-
+#finding useful info using regex
 def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
 
     text = raw_text.replace("\n", " ").replace("  ", " ").strip()
@@ -111,7 +111,7 @@ def _extract_fields(raw_text: str) -> schemas.LicenseExtractedData:
         blood_group=blood_group,
     )
 
-
+#checks license expiry
 def _is_expired(expiry_str: str):
     if not expiry_str:
         return None
@@ -123,7 +123,7 @@ def _is_expired(expiry_str: str):
             continue
     return None
 
-
+# Image → Text → Data extract → Verify
 @router.post("/verify", response_model=schemas.LicenseVerifyResponse)
 def verify_license(payload: schemas.LicenseVerifyRequest):
 
@@ -191,7 +191,7 @@ def verify_license(payload: schemas.LicenseVerifyRequest):
         if os.path.exists(img_path):
             os.remove(img_path)
 
-
+#check if ocr is working or not
 @router.get("/health")
 def license_health():
     try:

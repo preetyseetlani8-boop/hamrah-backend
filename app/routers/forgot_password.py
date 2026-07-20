@@ -8,7 +8,7 @@ from ..services import mail_service
 
 router = APIRouter(prefix="/password", tags=["Forgot Password"])
 
-
+#send otp on email
 @router.post("/forgot")
 def forgot_password(
     request: schemas.ForgotPasswordRequest,
@@ -42,6 +42,7 @@ def forgot_password(
 
     return {"message": "OTP sent to email"}
 
+#verify if otp is correct or not
 @router.post("/verify-otp")
 def verify_otp(
     request: schemas.ForgotPasswordVerifyOTP,

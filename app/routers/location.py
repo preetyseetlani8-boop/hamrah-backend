@@ -17,7 +17,7 @@ import json
 router = APIRouter(prefix="/location", tags=["Location"])
 
 
-# ARRIVE
+# Arrive
 @router.post("/{ride_id}/arrive")
 def arrive_at_pickup(ride_id: int, db=Depends(get_db), current_user=Depends(require_driver)):
     ride = db.query(Ride).filter(Ride.id == ride_id).first()

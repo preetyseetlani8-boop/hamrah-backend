@@ -3,6 +3,7 @@ from fastapi import WebSocket
 from typing import Dict, List
 import json
 
+#take image from user and save it locally in upload folder and return url
 class LocationManager:
     def __init__(self):
         self.active_connections: Dict[int, List[WebSocket]] = {}

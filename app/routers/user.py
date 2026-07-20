@@ -48,6 +48,7 @@ def get_me(current_user: models.User = Depends(oauth2.get_current_user),
     )
 
 
+#update user's profile
 @router.patch("/profile")
 def update_profile(
     payload: schemas.ProfileUpdate,
@@ -61,6 +62,7 @@ def update_profile(
     return {"message": "Profile updated successfully"}
 
 
+#driver to passenger switch (only mode switch)
 @router.patch("/switch-mode")
 def switch_mode(
     payload: schemas.SwitchMode,
@@ -80,6 +82,7 @@ def switch_mode(
     return {"message": f"Switched to {payload.mode} mode"}
 
 
+#enable passenger role for driver
 @router.post("/enable_passenger")
 def enable_passenger(
     db: Session = Depends(get_db),
@@ -255,7 +258,7 @@ def create_driver(driver: schemas.DriverCreate, db: Session = Depends(get_db)):
         "user_id": user_obj.id
     }
 
-
+#convert passenger account into driver
 @router.post("/enable_driver")
 def enable_driver(payload: schemas.DriverEnable, db: Session = Depends(get_db)):
     student = db.query(models.DSUStudent).filter_by(dsu_reg_id=payload.dsu_reg_id).first()

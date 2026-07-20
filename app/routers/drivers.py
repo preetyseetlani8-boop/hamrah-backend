@@ -6,7 +6,7 @@ from ..services import mail_service
 
 router = APIRouter(prefix="/drivers", tags=["Drivers"])
 
-
+#min 1 and max 2 vehicles can be registered and no duplicate vehicle number
 def _validate_vehicles(db: Session, vehicles: list[schemas.VehicleCreate], user_id: int | None = None):
     if not vehicles:
         raise HTTPException(status_code=400, detail="At least 1 vehicle is required")
@@ -27,7 +27,7 @@ def _validate_vehicles(db: Session, vehicles: list[schemas.VehicleCreate], user_
                 detail=f"Vehicle already registered: {v.vehicle_number}",
             )
 
-
+#passenger becomes driver (switch mode from passenger to driver)
 @router.post("/register")
 def register_driver(
     payload: schemas.DriverEnable,

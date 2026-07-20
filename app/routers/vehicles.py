@@ -9,6 +9,7 @@ router = APIRouter(
     tags=["Vehicles"]
 )
 
+#list all vehicles of a driver
 @router.get("/", response_model=list[schemas.VehicleOut])
 def list_vehicles(
     db: Session = Depends(get_db),
@@ -22,7 +23,7 @@ def list_vehicles(
 
     return current_user.vehicles or []
 
-
+#add new vehicle
 @router.post("/", response_model=schemas.VehicleOut, status_code=201)
 def add_vehicle(
     vehicle: schemas.VehicleCreate,
@@ -65,7 +66,7 @@ def add_vehicle(
 
     return new_vehicle
 
-
+#add, update and delete vehicle. Sync list
 @router.put("/sync", response_model=list[schemas.VehicleOut])
 def sync_vehicles(
     vehicles: list[schemas.VehicleCreateWithId],
@@ -164,6 +165,7 @@ def sync_vehicles(
     ).all()
 
 
+#delete a specific vehicle
 @router.delete("/{vehicle_id}")
 def remove_vehicle(
     vehicle_id: int,
